@@ -1,5 +1,9 @@
 # tuya-discovery
 
+[![CI](https://github.com/jmerhar/tuya-discovery/actions/workflows/ci.yml/badge.svg)](https://github.com/jmerhar/tuya-discovery/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/jmerhar/tuya-discovery/branch/main/graph/badge.svg)](https://app.codecov.io/gh/jmerhar/tuya-discovery)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
 Finds Tuya devices on the local network by their UDP broadcasts, and writes where each one answers
 and which protocol version it speaks, to a JSON file. Other services read the file; this service
 holds no keys and talks to no device directly.
