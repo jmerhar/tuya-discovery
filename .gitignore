@@ -9,3 +9,5 @@ coverage.xml
 coverage.json
 htmlcov/
 junit/
+.idea/
+*.iml
