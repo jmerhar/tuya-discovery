@@ -145,7 +145,7 @@ def test_the_loop_logs_a_failure_by_its_type_only(tmp_path, caplog):
         raise RuntimeError(secret)
 
     with caplog.at_level("WARNING"):
-        run(tmp_path / "lan.json", 1.0, scanner, sleep=lambda _: None, cycles=1)
+        run(tmp_path / "lan.json", 1.0, scanner, sleep=_no_wait, cycles=1)
 
     assert "scan failed: RuntimeError" in caplog.text
     assert secret not in caplog.text
@@ -162,7 +162,9 @@ def test_settings_default_and_reject_bad_values(tmp_path):
         settings({"SCAN_MINUTES": "0"})
 
 
-def test_the_tinytuya_scanner_asks_for_a_scan_with_retries(monkeypatch):
+def test_the_tinytuya_scanner_passes_the_discovery_limit_it_was_written_with(
+    monkeypatch,
+):
     import sys
     import types
 
@@ -198,3 +200,166 @@ def test_main_runs_the_loop_with_the_settings_from_the_environment(
 
     assert entry.main() == 0
     assert seen == [(tmp_path / "x.json", 120.0, entry.tinytuya_scanner)]
+
+
+def test_an_entry_keeps_only_its_own_fields_on_the_next_write(tmp_path):
+    # An earlier file, or an older writer, may have put more in an entry; it must not persist.
+    path = tmp_path / "lan.json"
+    path.write_text(
+        json.dumps(
+            {
+                "updated_at": 1.0,
+                "devices": {
+                    DEVICE_B: {
+                        "ip": "192.0.2.6",
+                        "version": "3.5",
+                        "product_key": "p",
+                        "seen_at": 1.0,
+                        "localKey": "SECRET-LOCAL-KEY",
+                        "uid": "ACCOUNT-UID",
+                    }
+                },
+            }
+        )
+    )
+    scan_once(path, lambda: {"192.0.2.5": announcement(DEVICE_A)}, clock=lambda: 100.0)
+
+    text = path.read_text()
+    assert "SECRET-LOCAL-KEY" not in text and "ACCOUNT-UID" not in text
+    assert set(json.loads(text)["devices"][DEVICE_B]) == {
+        "ip",
+        "version",
+        "product_key",
+        "seen_at",
+    }
+
+
+def test_a_bad_update_time_is_reset_and_the_scan_still_writes(tmp_path):
+    path = tmp_path / "lan.json"
+    path.write_text(json.dumps({"updated_at": "yesterday", "devices": {}}))
+    assert (
+        scan_once(
+            path, lambda: {"192.0.2.5": announcement(DEVICE_A)}, clock=lambda: 100.0
+        )
+        == 1
+    )
+    assert json.loads(path.read_text())["updated_at"] == 100.0
+
+
+def test_a_damaged_table_is_kept_aside_and_a_fresh_one_written(tmp_path):
+    path = tmp_path / "lan.json"
+    path.write_text("{oops")
+    scan_once(path, lambda: {"192.0.2.5": announcement(DEVICE_A)}, clock=lambda: 100.0)
+    assert (tmp_path / "lan.json.damaged").read_text() == "{oops"
+    assert DEVICE_A in json.loads(path.read_text())["devices"]
+
+
+def test_a_table_that_cannot_be_read_is_not_overwritten(tmp_path):
+    path = tmp_path / "lan.json"
+    path.mkdir()  # reading a directory fails, and the table must not be replaced on that account
+    with pytest.raises(OSError):
+        scan_once(
+            path, lambda: {"192.0.2.5": announcement(DEVICE_A)}, clock=lambda: 100.0
+        )
+    assert path.is_dir()
+
+
+def test_a_failed_scan_leaves_the_file_exactly_as_it_was(tmp_path):
+    path = tmp_path / "lan.json"
+    scan_once(path, lambda: {"192.0.2.5": announcement(DEVICE_A)}, clock=lambda: 100.0)
+    before = path.read_text()
+
+    def failing():
+        raise RuntimeError("no broadcast")
+
+    with pytest.raises(RuntimeError):
+        scan_once(path, failing, clock=lambda: 200.0)
+    assert path.read_text() == before
+
+
+def _no_wait(seconds: float) -> None:
+    return None
+
+
+def test_leftovers_of_a_crashed_write_are_removed_at_start(tmp_path):
+    from tuya_discovery.scan import TEMP_PREFIX
+
+    leftover = tmp_path / (TEMP_PREFIX + "abc123")
+    leftover.write_text("partial")
+    run(tmp_path / "lan.json", 1.0, dict, cycles=0)
+    assert not leftover.exists()
+
+
+def test_announcements_that_are_not_usable_are_skipped():
+    found = {
+        "192.0.2.1": "not an object",
+        "192.0.2.2": {"gwId": 12345},
+        "192.0.2.3": {"gwId": "   "},
+        "192.0.2.4": {"version": "3.5"},
+        "192.0.2.5": announcement(DEVICE_A),
+    }
+    assert set(merge({}, found, now=100.0)["devices"]) == {DEVICE_A}
+
+
+@pytest.mark.parametrize(
+    "value", ["nan", "inf", "-inf", "1e308", "0.01", "-1", "0", "1441"]
+)
+def test_a_scan_interval_that_is_not_finite_or_in_range_is_refused(value):
+    with pytest.raises(SystemExit):
+        settings({"SCAN_MINUTES": value})
+
+
+@pytest.mark.parametrize("value", ["0.1", "1440"])
+def test_the_scan_interval_limits_are_accepted(value):
+    assert settings({"SCAN_MINUTES": value})[1] == float(value) * 60
+
+
+def test_a_scan_that_overruns_is_reported_and_no_second_scan_starts_beside_it(
+    tmp_path, caplog
+):
+    import threading
+
+    release = threading.Event()
+    calls = []
+
+    def blocked():
+        calls.append(1)
+        release.wait(5)
+        return {}
+
+    with caplog.at_level("WARNING"):
+        run(
+            tmp_path / "lan.json",
+            0.0,
+            blocked,
+            sleep=_no_wait,
+            cycles=3,
+            timeout_seconds=0.05,
+        )
+    release.set()
+    assert calls == [
+        1
+    ]  # the later cycles found the first scan still running and skipped
+    assert "still running" in caplog.text and "skipped" in caplog.text
+
+
+def test_merge_writes_only_each_entrys_own_fields_even_from_an_unreduced_table():
+    table = {
+        "devices": {
+            DEVICE_B: {
+                "ip": "192.0.2.6",
+                "localKey": "SECRET-LOCAL-KEY",
+                "uid": "ACCOUNT-UID",
+            }
+        }
+    }
+    merged = merge(table, {}, now=100.0)
+    assert "SECRET-LOCAL-KEY" not in json.dumps(
+        merged
+    ) and "ACCOUNT-UID" not in json.dumps(merged)
+    assert set(merged["devices"][DEVICE_B]) == {
+        "ip",
+        "version",
+        "product_key",
+        "seen_at",
+    }
