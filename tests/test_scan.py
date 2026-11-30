@@ -363,3 +363,28 @@ def test_merge_writes_only_each_entrys_own_fields_even_from_an_unreduced_table()
         "product_key",
         "seen_at",
     }
+
+
+def read_table_from(data):
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "lan.json"
+        path.write_text(json.dumps({"updated_at": 1.0, **data}))
+        return read_table(path)
+
+
+def test_an_entry_with_an_unreadable_time_keeps_the_rest_of_its_fields():
+    table = read_table_from(
+        {
+            "devices": {
+                DEVICE_B: {"ip": "192.0.2.6", "version": "3.5", "seen_at": "soon"}
+            }
+        }
+    )
+    assert table["devices"][DEVICE_B] == {
+        "ip": "192.0.2.6",
+        "version": "3.5",
+        "product_key": "",
+        "seen_at": 0.0,
+    }
