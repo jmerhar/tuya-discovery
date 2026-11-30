@@ -1,6 +1,6 @@
 [project]
 name = "tuya-discovery"
-version = "0.0.0"
+version = "0.1.0"
 description = "Finds Tuya devices on the LAN and records where and how each one answers."
 requires-python = ">=3.12"
 dependencies = ["tinytuya==1.21.2"]
