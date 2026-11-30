@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = ["tinytuya==1.21.2"]
 
 [project.optional-dependencies]
-test = ["pytest", "ruff"]
+test = ["pytest", "pytest-cov", "coverage", "ruff"]
 
 [build-system]
 requires = ["setuptools>=68"]

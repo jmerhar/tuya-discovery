@@ -70,7 +70,9 @@ def settings(environ: Mapping[str, str]) -> tuple[Path, float]:
 
 def main() -> int:
     """Start the loop with the settings from the environment."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     path, interval = settings(os.environ)
     run(path, interval, tinytuya_scanner)
     return 0

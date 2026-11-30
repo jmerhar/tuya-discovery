@@ -10,7 +10,7 @@ holds no keys and talks to no device directly.
 
 ```json
 {"updated_at": 1796070000.0,
- "devices": {"<device id>": {"ip": "10.0.0.5", "version": "3.5",
+ "devices": {"<device id>": {"ip": "192.0.2.5", "version": "3.5",
                              "product_key": "<key>", "seen_at": 1796070000.0}}}
 ```
 

@@ -4,7 +4,7 @@ Devices announce themselves by UDP broadcast. A scan collects those announcement
 into a JSON file, keyed by device ID:
 
     {"updated_at": 1796070000.0,
-     "devices": {"<device id>": {"ip": "10.0.0.5", "version": "3.5",
+     "devices": {"<device id>": {"ip": "192.0.2.5", "version": "3.5",
                                  "product_key": "<key>", "seen_at": 1796070000.0}}}
 
 A device that a scan does not hear keeps its last entry, with its old ``seen_at``, so a reader can
@@ -34,11 +34,15 @@ def read_table(path: Path) -> dict[str, Any]:
     devices = data.get("devices") if isinstance(data, dict) else None
     if not isinstance(devices, dict):
         return {"updated_at": 0.0, "devices": {}}
-    return {"updated_at": float(data.get("updated_at") or 0.0),
-            "devices": {k: v for k, v in devices.items() if isinstance(v, dict)}}
+    return {
+        "updated_at": float(data.get("updated_at") or 0.0),
+        "devices": {k: v for k, v in devices.items() if isinstance(v, dict)},
+    }
 
 
-def merge(table: Mapping[str, Any], found: Mapping[str, Mapping[str, Any]], now: float) -> dict[str, Any]:
+def merge(
+    table: Mapping[str, Any], found: Mapping[str, Mapping[str, Any]], now: float
+) -> dict[str, Any]:
     """The table with every announcement in ``found`` recorded at ``now``.
 
     An announcement without a device ID is ignored. Only the address, version and product key are
