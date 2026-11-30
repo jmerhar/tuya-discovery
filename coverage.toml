@@ -1,0 +1,6 @@
+[suites.backend]
+label = "Tests (Python)"
+format = "coveragepy"
+report = "coverage.json"
+html = "htmlcov"
+gate = 98.0

@@ -1,0 +1,17 @@
+# tuya-discovery: scans the LAN for Tuya devices and writes where each one answers, to a file other
+# services read. It needs host networking, because discovery uses UDP broadcasts.
+services:
+  tuya-discovery:
+    image: ghcr.io/jmerhar/tuya-discovery:0.1
+    container_name: tuya-discovery
+    restart: unless-stopped
+    network_mode: host
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    environment:
+      DISCOVERY_FILE: /data/lan.json
+      SCAN_MINUTES: "5"
+    volumes:
+      - ./data:/data
