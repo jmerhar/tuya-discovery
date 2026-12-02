@@ -7,8 +7,7 @@ include .devtools/make/devtools.mk
 
 ##@ Setup
 
-install: ## Create the virtualenv with the test tools
-	python3 -m venv .venv
+install: venv ## Create the virtualenv with the test tools
 	.venv/bin/pip install --quiet --upgrade pip
 	.venv/bin/pip install --quiet -e ".[test]"
 
