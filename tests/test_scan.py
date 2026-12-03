@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import stat
 from pathlib import Path
 
@@ -184,8 +185,19 @@ def test_the_tinytuya_scanner_passes_the_discovery_limit_it_was_written_with(
     assert calls == [{"verbose": False, "maxretry": 6}]
 
 
+@pytest.fixture
+def signal_handlers():
+    """Restores the SIGTERM and SIGINT handlers that main() installs."""
+    import signal
+
+    saved = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+    yield
+    for signum, handler in saved.items():
+        signal.signal(signum, handler)
+
+
 def test_main_runs_the_loop_with_the_settings_from_the_environment(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, signal_handlers
 ):
     from tuya_discovery import __main__ as entry
 
@@ -200,6 +212,37 @@ def test_main_runs_the_loop_with_the_settings_from_the_environment(
 
     assert entry.main() == 0
     assert seen == [(tmp_path / "x.json", 120.0, entry.tinytuya_scanner)]
+
+
+def test_sigterm_while_the_loop_waits_ends_main_with_status_zero(
+    tmp_path, monkeypatch, signal_handlers, caplog
+):
+    import os
+    import signal
+    import threading
+    import time
+
+    from tuya_discovery import __main__ as entry
+
+    monkeypatch.setenv("DISCOVERY_FILE", str(tmp_path / "lan.json"))
+    monkeypatch.setenv("SCAN_MINUTES", "0.1")  # a 6 s wait after the first scan
+    monkeypatch.setattr(entry, "tinytuya_scanner", dict)
+    sender = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM))
+
+    started = time.monotonic()
+    sender.start()
+    try:
+        with (
+            caplog.at_level(logging.INFO, logger="tuya_discovery"),
+            pytest.raises(SystemExit) as stopped,
+        ):
+            entry.main()
+    finally:
+        sender.cancel()
+    assert stopped.value.code == 0
+    assert time.monotonic() - started < 3  # the wait was cut short, not slept out
+    assert "stopping on SIGTERM" in caplog.text
+    assert signal.getsignal(signal.SIGINT) is entry._stop
 
 
 def test_an_entry_keeps_only_its_own_fields_on_the_next_write(tmp_path):

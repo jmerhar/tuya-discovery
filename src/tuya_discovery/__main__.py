@@ -9,6 +9,9 @@ A scan that fails, or runs longer than ``SCAN_TIMEOUT_SECONDS``, is logged and t
 The file keeps what it had, so a reader sees the last good answer with its age. A scan that
 overruns keeps running in its thread, and no second scan starts until it has finished, so the loop
 never holds more than one.
+
+SIGTERM ends the loop, as SIGINT does. A scan in progress is left to its daemon thread: the file is
+only ever replaced whole, and leftovers of an interrupted write are removed at the next start.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import signal
 import sys
 import threading
 import time
@@ -121,12 +125,21 @@ def settings(environ: Mapping[str, str]) -> tuple[Path, float]:
     return path, minutes * 60
 
 
+def _stop(signum: int, _frame: object) -> None:
+    """End the process on a stop signal. As PID 1 in a container, a SIGTERM without a handler is
+    ignored, and the container is killed when its stop timeout runs out."""
+    logger.info("stopping on %s", signal.Signals(signum).name)
+    raise SystemExit(0)
+
+
 def main() -> int:
-    """Start the loop with the settings from the environment."""
+    """Start the loop with the settings from the environment, until SIGTERM or SIGINT."""
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
     path, interval = settings(os.environ)
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
     run(path, interval, tinytuya_scanner)
     return 0
 

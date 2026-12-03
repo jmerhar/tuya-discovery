@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- SIGTERM stops the loop at once, so `docker stop` no longer waits out its timeout and kills the
+  container.
+
 ## 0.1.1 — 2026-11-30
 
 ### Fixed
